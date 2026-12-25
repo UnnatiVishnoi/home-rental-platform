@@ -18,8 +18,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { formatINR, properties } from "@/lib/properties";
-import { addInquiry, toggleFavorite } from "@/lib/db";
-import { getProperty } from "@/lib/db";
+import { addInquiry, getProperty, toggleFavorite } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/auth";
 
 export const Route = createFileRoute("/properties/$id")({
   loader: async ({ params }) => {
@@ -62,7 +62,8 @@ function PropertyDetail() {
   const [formStatus, setFormStatus] = useState<string | null>(null);
 
   const handleToggleFavorite = async () => {
-    const result = await toggleFavorite(property.id);
+    const user = await getAuthenticatedUser();
+    const result = await toggleFavorite(property.id, user?.id);
     if (result.ok) {
       setFavStatus(
         result.added ? "Saved to favorites" : "Removed from favorites",
@@ -80,8 +81,10 @@ function PropertyDetail() {
       data.get("notes") ?? "I'd like to schedule a private viewing.",
     );
     const phone = String(data.get("phone") ?? "");
+    const user = await getAuthenticatedUser();
     const result = await addInquiry({
       property_id: property.id,
+      user_id: user?.id,
       message,
       contact_phone: phone || undefined,
     });

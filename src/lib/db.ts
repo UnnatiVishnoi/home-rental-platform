@@ -7,6 +7,9 @@ import {
 
 export type { Property };
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function isSupabaseConfigured(): boolean {
   const url =
     import.meta.env.VITE_SUPABASE_URL ||
@@ -21,6 +24,7 @@ export function isSupabaseConfigured(): boolean {
 
 type PropertyRow = {
   id: string;
+  slug: string;
   title: string;
   description: string | null;
   city: string;
@@ -55,7 +59,8 @@ function mapRow(row: PropertyRow): Property {
     ? row.amenities.filter((a): a is string => typeof a === "string")
     : [];
   return {
-    id: row.id,
+    id: row.slug,
+    uuid: row.id,
     title: row.title,
     location: row.address ?? row.city,
     city: row.city,
@@ -71,6 +76,18 @@ function mapRow(row: PropertyRow): Property {
   };
 }
 
+/** Resolve a URL slug (or an existing UUID) to the UUID required by favorites/inquiries. */
+async function resolvePropertyUuid(idOrSlug: string): Promise<string | null> {
+  if (UUID_RE.test(idOrSlug)) return idOrSlug;
+  const { supabase } = await import("@/integrations/supabase/client");
+  const { data, error } = await supabase
+    .from("properties")
+    .select("id")
+    .eq("slug", idOrSlug)
+    .maybeSingle();
+  return error || !data ? null : data.id;
+}
+
 export async function getProperties(): Promise<Property[]> {
   if (!isSupabaseConfigured()) return mockProperties;
   const { supabase } = await import("@/integrations/supabase/client");
@@ -78,19 +95,18 @@ export async function getProperties(): Promise<Property[]> {
     .from("properties")
     .select("*")
     .eq("status", "published");
-  if (error || !data) return mockProperties;
-  return data.map(mapRow);
+  if (error || !data || data.length === 0) return mockProperties;
+  return data.map((row) => mapRow(row as unknown as PropertyRow));
 }
 
 export async function getProperty(id: string): Promise<Property | undefined> {
   if (!isSupabaseConfigured()) return mockGetProperty(id);
   const { supabase } = await import("@/integrations/supabase/client");
-  const { data, error } = await supabase
-    .from("properties")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
-  if (error || !data) return undefined;
+  const query = supabase.from("properties").select("*");
+  const { data, error } = UUID_RE.test(id)
+    ? await query.eq("id", id).maybeSingle()
+    : await query.eq("slug", id).maybeSingle();
+  if (error || !data) return mockGetProperty(id);
   return mapRow(data as unknown as PropertyRow);
 }
 
@@ -101,19 +117,25 @@ export async function toggleFavorite(
   if (!isSupabaseConfigured() || !userId) {
     return { ok: false, added: false };
   }
+  const uuid = await resolvePropertyUuid(propertyId);
+  if (!uuid) return { ok: false, added: false };
+
   const { supabase } = await import("@/integrations/supabase/client");
   const { data: existing } = await supabase
     .from("favorites")
     .select("id")
-    .eq("property_id", propertyId)
+    .eq("property_id", uuid)
     .eq("user_id", userId)
     .maybeSingle();
   if (existing) {
-    await supabase.from("favorites").delete().eq("id", existing.id);
-    return { ok: true, added: false };
+    const { error } = await supabase
+      .from("favorites")
+      .delete()
+      .eq("id", existing.id);
+    return { ok: !error, added: false };
   }
   const { error } = await supabase.from("favorites").insert({
-    property_id: propertyId,
+    property_id: uuid,
     user_id: userId,
   });
   if (error) return { ok: false, added: false };
@@ -129,9 +151,12 @@ export async function addInquiry(input: {
   if (!isSupabaseConfigured() || !input.user_id) {
     return { ok: false };
   }
+  const uuid = await resolvePropertyUuid(input.property_id);
+  if (!uuid) return { ok: false };
+
   const { supabase } = await import("@/integrations/supabase/client");
   const { error } = await supabase.from("inquiries").insert({
-    property_id: input.property_id,
+    property_id: uuid,
     user_id: input.user_id,
     message: input.message,
     contact_phone: input.contact_phone ?? null,

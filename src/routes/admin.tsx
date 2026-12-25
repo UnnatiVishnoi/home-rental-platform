@@ -13,14 +13,15 @@ import {
 } from "lucide-react";
 import { getProperties, isSupabaseConfigured, type Property } from "@/lib/db";
 import { formatINR } from "@/lib/properties";
+import { getAuthenticatedUser, isAdminUser } from "@/lib/auth";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Admin Console — Makaan Mitra" }] }),
   loader: async () => {
     if (isSupabaseConfigured()) {
-      const { supabase } = await import("@/integrations/supabase/client");
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw redirect({ to: "/login" });
+      const user = await getAuthenticatedUser();
+      if (!user) throw redirect({ to: "/login" });
+      if (!(await isAdminUser(user.id))) throw redirect({ to: "/dashboard" });
     }
     return {};
   },

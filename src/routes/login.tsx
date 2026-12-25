@@ -5,6 +5,7 @@ import { Mail, Lock, ArrowRight, Sparkles } from "lucide-react";
 import heroImage from "@/assets/property-2.jpg";
 import { supabase } from "@/integrations/supabase/client";
 import { isSupabaseConfigured } from "@/lib/db";
+import { setAccessTokenCookie } from "@/lib/auth";
 
 export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Sign in — Makaan Mitra" }] }),
@@ -35,15 +36,18 @@ function Login() {
     }
     setSubmitting(true);
     try {
+      let accessToken: string | undefined;
       if (mode === "signin") {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (signInError) {
-          setError(signInError.message);
+        const { data, error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email,
+            password,
+          });
+        if (signInError || !data.session) {
+          setError(signInError?.message ?? "Sign in failed.");
           return;
         }
+        accessToken = data.session.access_token;
       } else {
         const { error: signUpError } = await supabase.auth.signUp({
           email,
@@ -54,15 +58,22 @@ function Login() {
           setError(signUpError.message);
           return;
         }
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (signInError) {
-          setInfo("Account created. " + signInError.message);
+        const { data, error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email,
+            password,
+          });
+        if (signInError || !data.session) {
+          setInfo(
+            "Account created. " +
+              (signInError?.message ??
+                "Please confirm your email before signing in."),
+          );
           return;
         }
+        accessToken = data.session.access_token;
       }
+      setAccessTokenCookie(accessToken ?? null);
       navigate({ to: "/dashboard" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");

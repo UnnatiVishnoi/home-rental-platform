@@ -44,9 +44,9 @@
       "@supabase/supabase-js": "^2.107.0",
       "@tailwindcss/vite": "^4.2.1",
       "@tanstack/react-query": "^5.83.0",
-      "@tanstack/react-router": "^1.168.25",
-      "@tanstack/react-start": "^1.167.50",
-      "@tanstack/router-plugin": "^1.167.28",
+      "@tanstack/react-router": "^1.172.1",
+      "@tanstack/react-start": "^1.170.3",
+      "@tanstack/router-plugin": "^1.170.3",
       "class-variance-authority": "^0.7.1",
       "clsx": "^2.1.1",
       "cmdk": "^1.1.1",
@@ -73,7 +73,7 @@
     },
     "devDependencies": {
       "@eslint/js": "^9.32.0",
-      "@lovable.dev/vite-tanstack-config": "^2.1.1",
+      "@lovable.dev/vite-tanstack-config": "^2.32.2",
       "@types/node": "^22.16.5",
       "@types/react": "^19.2.0",
       "@types/react-dom": "^19.2.0",
@@ -85,11 +85,11 @@
       "eslint-plugin-react-hooks": "^5.2.0",
       "eslint-plugin-react-refresh": "^0.4.20",
       "globals": "^15.15.0",
-      "nitro": "3.0.260429-beta",
+      "nitro": "^3.0.26122300",
       "prettier": "^3.7.3",
       "typescript": "^5.8.3",
       "typescript-eslint": "^8.56.1",
-      "vite": "^7.3.1"
+      "vite": "^8.4.6"
     }
   }
   

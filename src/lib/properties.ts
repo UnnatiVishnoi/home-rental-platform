@@ -6,7 +6,8 @@ import p5 from "@/assets/property-5.jpg";
 import p6 from "@/assets/property-6.jpg";
 
 export type Property = {
-  id: string;
+  id: string; // URL identifier (slug in Supabase, slug-shaped id in sample data)
+  uuid?: string; // Supabase properties.id (UUID), used for DB relations
   title: string;
   location: string;
   city: string;

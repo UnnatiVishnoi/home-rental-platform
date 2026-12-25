@@ -4,14 +4,13 @@ import { useEffect, useState } from "react";
 import { Heart, Eye, Calendar, Bell, User, TrendingUp } from "lucide-react";
 import { PropertyCard } from "@/components/PropertyCard";
 import { getProperties, isSupabaseConfigured, type Property } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/auth";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard — Makaan Mitra" }] }),
   loader: async () => {
-    if (isSupabaseConfigured()) {
-      const { supabase } = await import("@/integrations/supabase/client");
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw redirect({ to: "/login" });
+    if (isSupabaseConfigured() && !(await getAuthenticatedUser())) {
+      throw redirect({ to: "/login" });
     }
     return {};
   },
