@@ -17,15 +17,26 @@ import {
   Train,
 } from "lucide-react";
 import { useState } from "react";
-import { formatINR, properties } from "@/lib/properties";
-import { addInquiry, getProperty, toggleFavorite } from "@/lib/db";
+import { formatINR } from "@/lib/properties";
+import {
+  addInquiry,
+  getProperties,
+  getProperty,
+  toggleFavorite,
+} from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
 
 export const Route = createFileRoute("/properties/$id")({
   loader: async ({ params }) => {
-    const property = await getProperty(params.id);
+    const [property, allProperties] = await Promise.all([
+      getProperty(params.id),
+      getProperties(),
+    ]);
     if (!property) throw notFound();
-    return { property };
+    return {
+      property,
+      similar: allProperties.filter((p) => p.id !== property.id).slice(0, 3),
+    };
   },
   head: ({ loaderData }) => ({
     meta: loaderData
@@ -56,7 +67,7 @@ export const Route = createFileRoute("/properties/$id")({
 });
 
 function PropertyDetail() {
-  const { property } = Route.useLoaderData();
+  const { property, similar } = Route.useLoaderData();
   const [emi, setEmi] = useState(80);
   const [favStatus, setFavStatus] = useState<string | null>(null);
   const [formStatus, setFormStatus] = useState<string | null>(null);
@@ -349,35 +360,32 @@ function PropertyDetail() {
       <section className="mx-auto max-w-7xl px-6 pb-24">
         <h2 className="font-serif text-3xl">You may also like</h2>
         <div className="mt-8 grid gap-6 md:grid-cols-3">
-          {properties
-            .filter((p) => p.id !== property.id)
-            .slice(0, 3)
-            .map((p) => (
-              <Link
-                key={p.id}
-                to="/properties/$id"
-                params={{ id: p.id }}
-                className="group block overflow-hidden rounded-lg border border-border/60 bg-card transition-all hover:border-gold/40 hover:shadow-luxe"
-              >
-                <div className="aspect-[4/3] overflow-hidden">
-                  <img
-                    src={p.image}
-                    alt={p.title}
-                    className="size-full object-cover transition-transform duration-700 group-hover:scale-110"
-                    loading="lazy"
-                  />
-                </div>
-                <div className="p-5">
-                  <h3 className="font-serif text-xl">{p.title}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {p.location}, {p.city}
-                  </p>
-                  <p className="mt-3 font-serif text-lg text-gold">
-                    {formatINR(p.price)}
-                  </p>
-                </div>
-              </Link>
-            ))}
+          {similar.map((p) => (
+            <Link
+              key={p.id}
+              to="/properties/$id"
+              params={{ id: p.id }}
+              className="group block overflow-hidden rounded-lg border border-border/60 bg-card transition-all hover:border-gold/40 hover:shadow-luxe"
+            >
+              <div className="aspect-[4/3] overflow-hidden">
+                <img
+                  src={p.image}
+                  alt={p.title}
+                  className="size-full object-cover transition-transform duration-700 group-hover:scale-110"
+                  loading="lazy"
+                />
+              </div>
+              <div className="p-5">
+                <h3 className="font-serif text-xl">{p.title}</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {p.location}, {p.city}
+                </p>
+                <p className="mt-3 font-serif text-lg text-gold">
+                  {formatINR(p.price)}
+                </p>
+              </div>
+            </Link>
+          ))}
         </div>
       </section>
     </div>

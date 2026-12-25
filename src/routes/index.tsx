@@ -17,7 +17,7 @@ import {
   Lock,
 } from "lucide-react";
 import { PropertyCard } from "@/components/PropertyCard";
-import { featuredProperties, properties } from "@/lib/properties";
+import { getProperties } from "@/lib/db";
 import heroImage from "@/assets/property-hero.jpg";
 import heroVideo from "@/assets/hero-loop.mp4";
 
@@ -38,10 +38,18 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
+  loader: async () => {
+    const all = await getProperties();
+    return {
+      featured: all.filter((p) => p.featured),
+      recent: all.slice(0, 6),
+    };
+  },
   component: Landing,
 });
 
 function Landing() {
+  const { featured, recent } = Route.useLoaderData();
   return (
     <>
       {/* ============ HERO ============ */}
@@ -170,7 +178,7 @@ function Landing() {
           </Link>
         </div>
         <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {featuredProperties.map((p, i) => (
+          {featured.map((p, i) => (
             <PropertyCard key={p.id} property={p} index={i} />
           ))}
         </div>
@@ -303,7 +311,7 @@ function Landing() {
           </Link>
         </div>
         <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {properties.slice(0, 6).map((p, i) => (
+          {recent.map((p, i) => (
             <PropertyCard key={p.id} property={p} index={i} />
           ))}
         </div>
