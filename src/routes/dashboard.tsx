@@ -3,13 +3,13 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Heart, Eye, Calendar, Bell, User, TrendingUp } from "lucide-react";
 import { PropertyCard } from "@/components/PropertyCard";
-import { getProperties, isSupabaseConfigured, type Property } from "@/lib/db";
+import { getProperties, isAppwriteConfigured, type Property } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard — Makaan Mitra" }] }),
   loader: async () => {
-    if (isSupabaseConfigured() && !(await getAuthenticatedUser())) {
+    if (isAppwriteConfigured() && !(await getAuthenticatedUser())) {
       throw redirect({ to: "/login" });
     }
     return {};

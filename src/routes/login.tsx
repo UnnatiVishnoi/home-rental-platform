@@ -1,11 +1,21 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Mail, Lock, ArrowRight, Sparkles } from "lucide-react";
 import heroImage from "@/assets/property-2.jpg";
-import { supabase } from "@/integrations/supabase/client";
-import { isSupabaseConfigured } from "@/lib/db";
-import { setAccessTokenCookie } from "@/lib/auth";
+import {
+  getBrowserAccount,
+  isAppwriteBrowserConfigured,
+  ID,
+  OAuthProvider,
+} from "@/integrations/appwrite/browser";
+import { establishSession } from "@/lib/auth";
+import {
+  describeAuthError,
+  getAuthErrorMessage,
+  getOAuthProviderStatus,
+  validateLoginFields,
+} from "@/lib/login-helpers";
 
 export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Sign in — Makaan Mitra" }] }),
@@ -20,64 +30,140 @@ function Login() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Synchronous lock: React state updates are async, so rapid double-clicks
+  // would otherwise pass `if (submitting)` before the re-render and fire twice.
+  const submittingRef = useRef(false);
   const navigate = useNavigate();
 
-  const isConfigured = isSupabaseConfigured();
+  const isConfigured = isAppwriteBrowserConfigured();
+  const oauth = getOAuthProviderStatus();
+
+  // Reuse an existing active Appwrite session (including OAuth callbacks)
+  // without creating another session; bridge it to the HttpOnly cookie.
+  useEffect(() => {
+    if (!isConfigured) return;
+    let active = true;
+    (async () => {
+      try {
+        const account = getBrowserAccount();
+        const session = await account.getSession("current");
+        const user = await account.get();
+        if (!active) return;
+        await establishSession(user.$id, session.$id);
+        navigate({ to: "/dashboard" });
+      } catch {
+        // No active session — stay on the login form.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isConfigured, navigate]);
+
+  const handleOAuth = async (provider: "google" | "apple") => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await getBrowserAccount().createOAuth2Session({
+        provider:
+          provider === "google" ? OAuthProvider.Google : OAuthProvider.Apple,
+        success: `${window.location.origin}/login`,
+        failure: `${window.location.origin}/login`,
+      });
+    } catch (err) {
+      console.warn(
+        "[Appwrite Auth]",
+        describeAuthError("account.createOAuth2Session", err),
+      );
+      setError(getAuthErrorMessage(err));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
     setInfo(null);
+    const validationError = validateLoginFields(
+      mode,
+      email,
+      password,
+      fullName,
+    );
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
     if (!isConfigured) {
       setError(
-        "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.",
+        "Appwrite is not configured. Set VITE_APPWRITE_ENDPOINT, VITE_APPWRITE_PROJECT_ID and VITE_APPWRITE_DATABASE_ID.",
       );
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
+    let endpoint:
+      | "account.getSession"
+      | "account.get"
+      | "account.create"
+      | "account.createEmailPasswordSession"
+      | "establishSession" = "account.getSession";
     try {
-      let accessToken: string | undefined;
+      const account = getBrowserAccount();
+
+      // Never create a new session while one is already active.
+      const existingSession = await account
+        .getSession("current")
+        .catch(() => null);
+      if (existingSession) {
+        endpoint = "account.get";
+        const existingUser = await account.get();
+        endpoint = "establishSession";
+        await establishSession(existingUser.$id, existingSession.$id);
+        navigate({ to: "/dashboard" });
+        return;
+      }
+
+      let sessionId: string;
+      let userId: string;
       if (mode === "signin") {
-        const { data, error: signInError } =
-          await supabase.auth.signInWithPassword({
-            email,
-            password,
-          });
-        if (signInError || !data.session) {
-          setError(signInError?.message ?? "Sign in failed.");
-          return;
-        }
-        accessToken = data.session.access_token;
-      } else {
-        const { error: signUpError } = await supabase.auth.signUp({
+        endpoint = "account.createEmailPasswordSession";
+        const session = await account.createEmailPasswordSession({
           email,
           password,
-          options: { data: { full_name: fullName } },
         });
-        if (signUpError) {
-          setError(signUpError.message);
-          return;
-        }
-        const { data, error: signInError } =
-          await supabase.auth.signInWithPassword({
-            email,
-            password,
-          });
-        if (signInError || !data.session) {
-          setInfo(
-            "Account created. " +
-              (signInError?.message ??
-                "Please confirm your email before signing in."),
-          );
-          return;
-        }
-        accessToken = data.session.access_token;
+        sessionId = session.$id;
+        endpoint = "account.get";
+        userId = (await account.get()).$id;
+      } else {
+        endpoint = "account.create";
+        const user = await account.create({
+          userId: ID.unique(),
+          email,
+          password,
+          name: fullName || undefined,
+        });
+        endpoint = "account.createEmailPasswordSession";
+        const session = await account.createEmailPasswordSession({
+          email,
+          password,
+        });
+        sessionId = session.$id;
+        userId = user.$id;
       }
-      setAccessTokenCookie(accessToken ?? null);
+      endpoint = "establishSession";
+      await establishSession(userId, sessionId);
       navigate({ to: "/dashboard" });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      console.warn("[Appwrite Auth]", describeAuthError(endpoint, err));
+      setError(getAuthErrorMessage(err));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -147,14 +233,27 @@ function Login() {
                 placeholder="Password"
               />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
             {info && <p className="text-sm text-gold">{info}</p>}
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-gold py-3 text-sm font-medium text-gold-foreground shadow-gold"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-gold py-3 text-sm font-medium text-gold-foreground shadow-gold disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {mode === "signin" ? "Sign in" : "Create account"}{" "}
+              {submitting
+                ? mode === "signin"
+                  ? "Signing in..."
+                  : "Creating account..."
+                : mode === "signin"
+                  ? "Sign in"
+                  : "Create account"}{" "}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
@@ -164,13 +263,32 @@ function Login() {
             <div className="h-px flex-1 bg-border" />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <button className="rounded-md border border-border bg-card py-3 text-sm hover:bg-accent/40">
+            <button
+              type="button"
+              disabled={!oauth.google || submitting}
+              title={
+                oauth.google ? "Continue with Google" : oauth.missingConfig
+              }
+              onClick={() => void handleOAuth("google")}
+              className="rounded-md border border-border bg-card py-3 text-sm hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               Google
             </button>
-            <button className="rounded-md border border-border bg-card py-3 text-sm hover:bg-accent/40">
+            <button
+              type="button"
+              disabled={!oauth.apple || submitting}
+              title={oauth.apple ? "Continue with Apple" : oauth.missingConfig}
+              onClick={() => void handleOAuth("apple")}
+              className="rounded-md border border-border bg-card py-3 text-sm hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               Apple
             </button>
           </div>
+          {!oauth.google && !oauth.apple && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Google and Apple sign-in are disabled: {oauth.missingConfig}
+            </p>
+          )}
 
           <p className="mt-8 text-center text-sm text-muted-foreground">
             {mode === "signin" ? "New here?" : "Already have an account?"}{" "}

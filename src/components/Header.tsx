@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
-import { Moon, Sun, Search, Menu } from "lucide-react";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Moon, Sun, Search, Menu, LogOut } from "lucide-react";
 import { useTheme } from "./theme-provider";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getAuthenticatedUser, signOut } from "@/lib/auth";
 
 const navLinks = [
   { to: "/", label: "Home" },
@@ -13,6 +14,30 @@ const navLinks = [
 export function Header() {
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const router = useRouter();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    getAuthenticatedUser()
+      .then((user) => {
+        if (active) setSignedIn(Boolean(user));
+      })
+      .catch(() => {
+        if (active) setSignedIn(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await signOut();
+    setSignedIn(false);
+    await router.invalidate();
+    await navigate({ to: "/" });
+  };
 
   return (
     <header className="sticky top-0 z-50 glass-dark">
@@ -63,12 +88,22 @@ export function Header() {
               <Moon className="h-4 w-4" />
             )}
           </button>
-          <Link
-            to="/login"
-            className="hidden rounded-md bg-gradient-gold px-5 py-2 text-sm font-medium text-gold-foreground shadow-gold transition-transform hover:-translate-y-0.5 md:inline-block"
-          >
-            Sign in
-          </Link>
+          {signedIn ? (
+            <button
+              onClick={handleSignOut}
+              aria-label="Sign out"
+              className="hidden items-center gap-2 rounded-md border border-border px-4 py-2 text-sm transition-colors hover:bg-accent/40 md:inline-flex"
+            >
+              <LogOut className="h-4 w-4" /> Sign out
+            </button>
+          ) : (
+            <Link
+              to="/login"
+              className="hidden rounded-md bg-gradient-gold px-5 py-2 text-sm font-medium text-gold-foreground shadow-gold transition-transform hover:-translate-y-0.5 md:inline-block"
+            >
+              Sign in
+            </Link>
+          )}
           <button
             aria-label="Menu"
             onClick={() => setOpen((v) => !v)}
@@ -91,13 +126,25 @@ export function Header() {
                 {l.label}
               </Link>
             ))}
-            <Link
-              to="/login"
-              onClick={() => setOpen(false)}
-              className="rounded-md bg-gradient-gold px-3 py-2 text-sm text-gold-foreground"
-            >
-              Sign in
-            </Link>
+            {signedIn ? (
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  void handleSignOut();
+                }}
+                className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
+              >
+                <LogOut className="h-4 w-4" /> Sign out
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                onClick={() => setOpen(false)}
+                className="rounded-md bg-gradient-gold px-3 py-2 text-sm text-gold-foreground"
+              >
+                Sign in
+              </Link>
+            )}
           </nav>
         </div>
       )}

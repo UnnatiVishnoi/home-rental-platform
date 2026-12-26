@@ -3,6 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { PropertyCard } from "@/components/PropertyCard";
 import { getProperties, type Property } from "@/lib/db";
+import {
+  filterProperties,
+  getCityOptions,
+  getTypeOptions,
+} from "@/lib/filter-properties";
 
 export const Route = createFileRoute("/properties")({
   head: () => ({
@@ -40,31 +45,13 @@ function PropertiesPage() {
     };
   }, []);
 
-  const cities = useMemo(
-    () => ["All", ...Array.from(new Set(properties.map((p) => p.city)))],
-    [properties],
-  );
-  const types = [
-    "All",
-    "Villa",
-    "Apartment",
-    "Penthouse",
-    "Townhouse",
-    "Heritage",
-  ];
+  const cities = useMemo(() => getCityOptions(properties), [properties]);
+  const types = getTypeOptions();
 
-  const filtered = properties.filter((p) => {
-    if (type !== "All" && p.type !== type) return false;
-    if (city !== "All" && p.city !== city) return false;
-    if (
-      query &&
-      !`${p.title} ${p.location} ${p.city}`
-        .toLowerCase()
-        .includes(query.toLowerCase())
-    )
-      return false;
-    return true;
-  });
+  const filtered = useMemo(
+    () => filterProperties(properties, { query, city, type }),
+    [properties, query, city, type],
+  );
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-16">

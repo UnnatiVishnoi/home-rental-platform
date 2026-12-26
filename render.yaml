@@ -1,0 +1,33 @@
+# Render Blueprint for Home Rental Platform backend.
+# Deploy only the backend service from this repo; Vercel serves the frontend.
+services:
+  - type: web
+    name: home-rental-platform-backend
+    runtime: node
+    region: singapore
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: CORS_ORIGINS
+        value: https://home-rental-platform-six.vercel.app
+      - key: COOKIE_SAMESITE
+        value: Lax
+      - key: APPWRITE_ENDPOINT
+        sync: false
+      - key: APPWRITE_PROJECT_ID
+        sync: false
+      - key: APPWRITE_DATABASE_ID
+        sync: false
+      - key: APPWRITE_API_KEY
+        sync: false
+      - key: APPWRITE_PROFILES_TABLE_ID
+        sync: false
+      - key: APPWRITE_PROPERTIES_TABLE_ID
+        sync: false

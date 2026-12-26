@@ -1,0 +1,13 @@
+{
+  "name": "home-rental-platform-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --check src/index.mjs && node --check src/app.mjs",
+    "start": "node src/index.mjs",
+    "test": "bun test test"
+  },
+  "dependencies": {
+    "node-appwrite": "^33.1.0"
+  }
+}

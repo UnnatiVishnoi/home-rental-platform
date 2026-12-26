@@ -1,59 +1,40 @@
-import { createIsomorphicFn } from "@tanstack/react-start";
-import { getCookie } from "@tanstack/react-start/server";
-import { supabase } from "@/integrations/supabase/client";
-import { isSupabaseConfigured } from "./db";
+// src/lib/auth.ts — Appwrite authentication helpers.
+// Sessions live in an HttpOnly cookie managed by server functions;
+// client-side JavaScript never reads or writes the session cookie.
 
-// The Supabase browser client persists sessions in localStorage by default,
-// which the server cannot see during SSR. We mirror the access token into a
-// cookie after sign-in so SSR route loaders can validate the same session.
-export const ACCESS_TOKEN_COOKIE = "mmn_access_token";
+import {
+  clearSessionFn,
+  establishSessionFn,
+  getServerAuthState,
+} from "@/lib/api/appwrite.functions";
+import { getBrowserAccount } from "@/integrations/appwrite/browser";
 
-function readClientCookie(name: string): string | undefined {
-  if (typeof document === "undefined") return undefined;
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : undefined;
+/** Returns the server-validated Appwrite user, or null when unauthenticated/unconfigured. */
+export async function getAuthenticatedUser(): Promise<{
+  $id: string;
+  id: string;
+} | null> {
+  const state = await getServerAuthState();
+  return state.user ? { $id: state.user.$id, id: state.user.$id } : null;
 }
 
-export function setAccessTokenCookie(token: string | null) {
-  if (typeof document === "undefined") return;
-  const secure = window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = token
-    ? `${ACCESS_TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=3600; SameSite=Lax${secure}`
-    : `${ACCESS_TOKEN_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+/** Checks the admin role via the server-validated user_roles table. */
+export async function isAdminUser(userId?: string): Promise<boolean> {
+  const state = await getServerAuthState();
+  if (!state.isAdmin) return false;
+  return userId ? state.user?.$id === userId : true;
 }
 
-const getAccessToken = createIsomorphicFn()
-  .server(() => getCookie(ACCESS_TOKEN_COOKIE))
-  .client(() => readClientCookie(ACCESS_TOKEN_COOKIE));
+/** Verify and establish the HttpOnly session cookie after browser sign-in. */
+export async function establishSession(userId: string, sessionId: string) {
+  return establishSessionFn({ data: { userId, sessionId } });
+}
 
-/** Returns the authenticated Supabase user, or null when unauthenticated/unconfigured. */
-export async function getAuthenticatedUser() {
-  if (!isSupabaseConfigured()) return null;
-
-  const token = getAccessToken();
-  const { data, error } = token
-    ? await supabase.auth.getUser(token)
-    : await supabase.auth.getUser();
-
-  if (error || !data.user) {
-    if (typeof window !== "undefined") setAccessTokenCookie(null);
-    return null;
+/** Signs out of Appwrite in the browser and clears the HttpOnly session cookie. */
+export async function signOut(): Promise<void> {
+  try {
+    await getBrowserAccount().deleteSession("current");
+  } finally {
+    await clearSessionFn();
   }
-
-  if (typeof window !== "undefined") {
-    const { data: sessionData } = await supabase.auth.getSession();
-    setAccessTokenCookie(sessionData.session?.access_token ?? null);
-  }
-  return data.user;
-}
-
-/** Checks whether the given user has the admin role (RLS allows reading own roles). */
-export async function isAdminUser(userId: string): Promise<boolean> {
-  const { data, error } = await supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", userId)
-    .eq("role", "admin")
-    .maybeSingle();
-  return !error && data?.role === "admin";
 }

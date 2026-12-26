@@ -11,14 +11,14 @@ import {
   Clock,
   ShieldCheck,
 } from "lucide-react";
-import { getProperties, isSupabaseConfigured, type Property } from "@/lib/db";
+import { getProperties, isAppwriteConfigured, type Property } from "@/lib/db";
 import { formatINR } from "@/lib/properties";
 import { getAuthenticatedUser, isAdminUser } from "@/lib/auth";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Admin Console — Makaan Mitra" }] }),
   loader: async () => {
-    if (isSupabaseConfigured()) {
+    if (isAppwriteConfigured()) {
       const user = await getAuthenticatedUser();
       if (!user) throw redirect({ to: "/login" });
       if (!(await isAdminUser(user.id))) throw redirect({ to: "/dashboard" });
